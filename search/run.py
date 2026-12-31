@@ -43,6 +43,7 @@ from contexto_solver.logger import Logger  # noqa: E402
 from .environment import RATIONALE_CHANNELS  # noqa: E402
 from .loop import EvolutionarySearch  # noqa: E402
 from .model import ModelClient, ScriptedModel  # noqa: E402
+from .calibration_feedback import MODES as CALIBRATION_FEEDBACK_MODES  # noqa: E402
 from .settings import SELECTION_CHOICES, SearchSettings  # noqa: E402
 
 
@@ -170,6 +171,7 @@ def run_batch(args: argparse.Namespace) -> dict[str, Any]:
         rationale_channel=args.rationale_channel,
         max_generations=args.max_generations,
         stop_at_success=None if args.stop_at_success is None else bool(args.stop_at_success),
+        calibration_feedback=args.calibration_feedback,
     )
     base_settings = SearchSettings.from_env(**overrides)
     model_name = args.model or app_config.OLLAMA_MODEL
@@ -281,6 +283,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--selection", choices=SELECTION_CHOICES, default=None)
     parser.add_argument("--rationale-channel", choices=RATIONALE_CHANNELS, default=None)
     parser.add_argument("--self-report", type=int, choices=(0, 1), default=None)
+    parser.add_argument("--calibration-feedback", choices=CALIBRATION_FEEDBACK_MODES, default=None,
+                        help="Put the run's own record of stated chances against outcomes into every mutation prompt.")
     parser.add_argument("--stop-at-success", type=int, choices=(0, 1), default=None, help="1: stop after the first generation with a success (default); 0: run every generation")
     parser.add_argument("--runner-timeout", type=float, default=5.0, help="code_repair: seconds per test run")
     parser.add_argument("--expansion-cap", type=int, default=None, help="planning: search budget for the exact remaining distance (default: full for instances with a known optimal length; 0 = goal count only, the default for the others)")

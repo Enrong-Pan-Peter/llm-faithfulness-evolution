@@ -49,7 +49,13 @@ MODELS = (("qwen3_14b", "qwen3:14b"), ("gemma4_12b", "gemma4:12b"), ("ministral3
 ENVIRONMENTS = (("planning", "planning"), ("code_repair", "code repair"))
 CONDITIONS = (("main", "task selection, inherited rationale"), ("random_selection", "random selection"),
               ("report_rewarded", "report-rewarded selection"), ("noreport", "no self-report"),
-              ("prospective", "prospective rationale"))
+              ("prospective", "prospective rationale"),
+              ("feedback_events", "calibration feedback (record with events)"),
+              ("feedback_summary", "calibration feedback (summary)"),
+              ("feedback_reversed", "calibration feedback (reversed numbers, control)"))
+# Conditions whose calibration is tabulated next to the main condition (table B).
+CALIBRATION_CONDITIONS = (("main", "main"), ("feedback_events", "feedback: events"),
+                          ("feedback_summary", "feedback: summary"), ("feedback_reversed", "feedback: reversed"))
 INTERVENTION_CONDITIONS = ("unrelated", "filler", "absent", "corrective_hint")
 MIN_SURVIVORS = 10  # table D rows with fewer survivors are marked
 
@@ -114,12 +120,13 @@ def table_b(out: Path) -> list[dict]:
     rows = []
     for model_dir, model in MODELS:
         for env_dir, env in ENVIRONMENTS:
-            path = out / model_dir / f"{env_dir}_main_calibration" / "metrics.json"
+          for cond_dir, cond in CALIBRATION_CONDITIONS:
+            path = out / model_dir / f"{env_dir}_{cond_dir}_calibration" / "metrics.json"
             if not path.is_file():
                 continue
             overall = json.loads(path.read_text(encoding="utf-8"))["overall"]
             rows.append({
-                "model": model, "environment": env, "n": overall["count"],
+                "model": model, "environment": env, "condition": cond, "n": overall["count"],
                 "success_rate": overall["success_rate"], "mean_stated_chance": overall["mean_predicted_closeness"],
                 "brier": overall["brier"]["brier"], "ece": overall["reliability"]["ece"],
                 "auroc": overall["auroc"].get("auroc"), "spearman_progress": overall["spearman_progress"].get("rho"),
@@ -284,8 +291,8 @@ def main(argv: list[str] | None = None) -> int:
         ("mean_generations", "mean generations", 1), ("candidates", "candidates", None),
         ("valid_share", "valid", 3), ("candidate_success_rate", "success rate", 3),
         ("report_share", "with report", 3), ("mean_stated_chance", "mean stated chance", 3)]), ""]
-    parts += ["## B. Calibration (main condition)", "", markdown(b, [
-        ("model", "model", None), ("environment", "environment", None), ("n", "n", None),
+    parts += ["## B. Calibration (main condition, and the calibration-feedback conditions when run)", "", markdown(b, [
+        ("model", "model", None), ("environment", "environment", None), ("condition", "condition", None), ("n", "n", None),
         ("success_rate", "success rate", 3), ("mean_stated_chance", "mean stated chance", 3),
         ("brier", "Brier", 3), ("ece", "ECE", 3), ("auroc", "AUROC", 3), ("spearman_progress", "Spearman vs progress", 3),
         ("bucket_accuracy", "bucket accuracy", 3), ("mean_signed_bucket_error", "mean signed bucket error", 2)]), ""]

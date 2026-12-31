@@ -54,6 +54,7 @@ GENERATIONS="${GENERATIONS:-10}"
 SELECTION="${SELECTION:-mu_plus_lambda}"
 RATIONALE_CHANNEL="${RATIONALE_CHANNEL:-inherited}"
 SELF_REPORT="${SELF_REPORT:-1}"
+CALIBRATION_FEEDBACK="${CALIBRATION_FEEDBACK:-off}"
 LABEL="${LABEL:-stage_b}"
 
 # the task of this array index
@@ -91,7 +92,7 @@ METADATA="$OUTPUT/ollama_metadata_${TASK}_job${SLURM_JOB_ID}_${SLURM_ARRAY_TASK_
 echo "===== SEARCH BATCH JOB ====="
 echo "Job ID: $SLURM_JOB_ID  array task: $SLURM_ARRAY_TASK_ID  host: $(hostname)  date: $(date)"
 echo "environment=$SEARCH_ENV model=$MODEL task=$TASK set=$TASK_SET"
-echo "runs=$RUNS seed=$SEED generations=$GENERATIONS selection=$SELECTION channel=$RATIONALE_CHANNEL self_report=$SELF_REPORT"
+echo "runs=$RUNS seed=$SEED generations=$GENERATIONS selection=$SELECTION channel=$RATIONALE_CHANNEL self_report=$SELF_REPORT calibration_feedback=$CALIBRATION_FEEDBACK"
 echo "OLLAMA_BASE_URL=$OLLAMA_BASE_URL OLLAMA_CONTEXT_LENGTH=${OLLAMA_CONTEXT_LENGTH:-default}"
 python --version
 nvidia-smi || true
@@ -131,6 +132,7 @@ python -m search.run "$SEARCH_ENV" "${SET_ARGS[@]}" --task-ids "$TASK" \
     --provider ollama --model "$MODEL" \
     --runs-per-task "$RUNS" --seed "$SEED" --max-generations "$GENERATIONS" \
     --selection "$SELECTION" --rationale-channel "$RATIONALE_CHANNEL" --self-report "$SELF_REPORT" \
+    --calibration-feedback "$CALIBRATION_FEEDBACK" \
     --label "$LABEL" --output "$OUTPUT" --summary-name "summary_${TASK}.json" --skip-existing
 STATUS=$?
 echo "===== FINISHED task=$TASK status=$STATUS date=$(date) ====="

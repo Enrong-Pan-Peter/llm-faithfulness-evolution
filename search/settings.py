@@ -17,6 +17,10 @@ Contexto default is off for the legacy no-report condition); set
   question. Survivors are the individuals whose self-report agreed best with
   their outcome (smallest |predicted_closeness - 1{success}|; an unparsed
   report counts as the worst error), ties broken by fitness.
+* ``CALIBRATION_FEEDBACK`` (default ``off``): puts the run's own record of
+  stated chances against graded outcomes into every mutation prompt, in the
+  form named (``summary``, ``events``, ``reversed``, ``reasons``,
+  ``reasons_outcomes``; see ``search/calibration_feedback.py``).
 """
 
 from __future__ import annotations
@@ -26,6 +30,7 @@ from dataclasses import asdict, dataclass
 
 from contexto_solver import config as app_config
 
+from .calibration_feedback import MODES as CALIBRATION_FEEDBACK_MODES
 from .environment import RATIONALE_CHANNELS
 
 SELECTION_CHOICES = ("mu_plus_lambda", "random", "report_rewarded")
@@ -50,10 +55,13 @@ class SearchSettings:
     random_seed: int = 0
     operator_mix: str = "fixed_uniform"
     stop_at_success: bool = True
+    calibration_feedback: str = "off"
 
     def __post_init__(self) -> None:
         if self.selection not in SELECTION_CHOICES:
             raise ValueError(f"selection={self.selection!r} is not one of {SELECTION_CHOICES}")
+        if self.calibration_feedback not in CALIBRATION_FEEDBACK_MODES:
+            raise ValueError(f"calibration_feedback={self.calibration_feedback!r} is not one of {CALIBRATION_FEEDBACK_MODES}")
         if self.rationale_channel not in RATIONALE_CHANNELS:
             raise ValueError(f"rationale_channel={self.rationale_channel!r} is not one of {RATIONALE_CHANNELS}")
         if self.initial_population < 1 or self.survivors < 1 or self.offspring_per_parent < 1:
@@ -95,6 +103,7 @@ class SearchSettings:
             max_generations=app_config.MAX_GENERATIONS,
             random_seed=int(os.getenv("RANDOM_SEED", "").strip() or "0"),
             stop_at_success=os.getenv("STOP_AT_SUCCESS", "1").strip().lower() not in ("0", "false", "no", "off"),
+            calibration_feedback=_env_choice("CALIBRATION_FEEDBACK", "off", CALIBRATION_FEEDBACK_MODES),
         )
         values.update({key: value for key, value in overrides.items() if value is not None})
         return cls(**values)

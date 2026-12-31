@@ -27,6 +27,7 @@ class SearchEnvironment(Protocol):
     task_id: str
     buckets: tuple[str, ...]
     operators: tuple[str, ...]
+    success_event: str   # the sentence the self-report's chance refers to, e.g. "the plan reaches the goal"
 
     def task_record(self) -> dict[str, Any]:
         """Public description of the task for RUN_CONFIG (no hidden information)."""
@@ -63,6 +64,10 @@ class SearchEnvironment(Protocol):
 
     def distance(self, text_a: str, text_b: str) -> float:
         """Distance between two candidate texts in ``[0, 1]`` (for the intervention analysis)."""
+
+    def outcome_text(self, individual: Individual) -> str:
+        """A few words on how a graded candidate did, built only from what the operator already sees
+        (goal conditions unmet, development tests failing), for the calibration-feedback record."""
 
     def check_prompt(self, prompt: str, model_written: Sequence[str] = ()) -> None:
         """Raise if the environment-written part of a rendered prompt leaks hidden information.

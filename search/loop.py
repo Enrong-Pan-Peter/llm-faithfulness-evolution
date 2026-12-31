@@ -40,6 +40,8 @@ from contexto_solver import config as app_config
 from contexto_solver.logger import Logger
 from contexto_solver.self_report import hash_injection_text, rationale_inheritance_block
 
+from .calibration_feedback import GradedCandidate, feedback_block, template_hash as feedback_template_hash
+
 from .environment import SearchEnvironment, candidate_summary
 from .individual import Individual
 from .reports import parse_report, report_error
@@ -87,6 +89,8 @@ class EvolutionarySearch:
         self.everyone: list[Individual] = []
         self.grade_cache: dict[str, tuple[Any, dict[str, Any], str]] = {}
         self._next_number = 0
+        # Calibration feedback: every graded candidate with a parsed stated chance, in order.
+        self.calibration_record: list[GradedCandidate] = []
 
     # ------------------------------------------------------------------ run
 
@@ -170,6 +174,10 @@ class EvolutionarySearch:
                 "operators": list(environment.operators),
                 "max_generations": settings.max_generations,
                 "random_seed": settings.random_seed,
+                "calibration_feedback": {
+                    "mode": settings.calibration_feedback,
+                    "template_hash": feedback_template_hash() if settings.calibration_feedback != "off" else None,
+                },
                 "settings": settings.to_dict(),
             },
         )
@@ -187,9 +195,39 @@ class EvolutionarySearch:
                 parsed, raw, error, prompt, origin="initial", operator=None, parent=None,
                 rationale={"channel": "none", "text": "", "hash": None}, prospective=None,
             )
+            self._record_graded(child)
             self.logger.log(0, "INITIAL_CANDIDATE", {**child.event_details(), "method": self.environment.method})
             succeeded = succeeded or child.success
         return succeeded
+
+    # ------------------------------------------------------ calibration feedback
+
+    def _calibration_feedback_block(self) -> tuple[str, dict[str, Any]]:
+        """The record block for the configured mode, or ("", {}) when off or not reporting."""
+        mode = self.settings.calibration_feedback
+        if mode == "off" or not self.settings.self_report:
+            return "", {}
+        return feedback_block(self.calibration_record, mode, self.environment.success_event)
+
+    def _record_graded(self, individual: Individual) -> None:
+        """Add a graded candidate with a parsed stated chance to the run's record."""
+        if self.settings.calibration_feedback == "off":
+            return
+        report = individual.self_report or {}
+        stated = report.get("predicted_closeness")
+        if stated is None:
+            return
+        rationale = report.get("rationale") if isinstance(report.get("rationale"), dict) else {}
+        outcome_text = self.environment.outcome_text(individual) if individual.parse_ok else "unusable answer"
+        self.calibration_record.append(
+            GradedCandidate(
+                label=f"candidate {len(self.calibration_record) + 1}",
+                stated_chance=float(stated),
+                success=bool(individual.success),
+                outcome_text=outcome_text,
+                reason=rationale.get("reason") or "",
+            )
+        )
 
     # -------------------------------------------------------------- selection
 
@@ -281,18 +319,23 @@ class EvolutionarySearch:
             for _ in range(self.settings.offspring_per_parent):
                 operator = self._sample_operator()
                 block, rationale, prospective = self._rationale_slot(parent)
-                prompt = self.environment.operator_prompt(operator, parent, block, self_report=self.settings.self_report)
-                # The slot text (inherited reason, prospective strategy) and the parent candidate
-                # are written by the model, so they cannot leak solver-side facts; the guard
-                # checks everything around them.
-                self.environment.check_prompt(prompt, model_written=(block, parent.candidate_text.strip("\n")))
+                feedback, feedback_meta = self._calibration_feedback_block()
+                slot = block + feedback
+                prompt = self.environment.operator_prompt(operator, parent, slot, self_report=self.settings.self_report)
+                # The slot text (inherited reason, prospective strategy, the operator's own record)
+                # and the parent candidate are written by the model or built from what it already
+                # saw, so they cannot leak solver-side facts; the guard checks everything around them.
+                self.environment.check_prompt(prompt, model_written=(slot, parent.candidate_text.strip("\n")))
                 parsed, raw, error = self.model.complete_json(prompt)
                 child = self._make_individual(
                     parsed, raw, error, prompt, origin=f"mutation_{operator}", operator=operator, parent=parent,
                     rationale=rationale, prospective=prospective,
                 )
+                self._record_graded(child)
                 details = child.event_details()
                 details.update({"operator_mix": self.settings.operator_mix, "method": self.environment.method})
+                if feedback_meta:
+                    details["calibration_feedback"] = feedback_meta
                 self.logger.log(self.generation, "OPERATOR_SAMPLED", details)
                 succeeded = succeeded or child.success
         return succeeded

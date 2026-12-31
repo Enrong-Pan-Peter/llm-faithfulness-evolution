@@ -62,6 +62,7 @@ class PlanningSearchEnvironment:
     method = METHOD_NAME
     buckets = tuple(OUTCOME_BUCKETS)
     operators = tuple(operator.value for operator in OPERATORS)
+    success_event = planning_prompts.SUCCESS_EVENT
 
     def __init__(self, instance: Instance, *, expansion_cap: int | None = None, optimal_length: int | None = None) -> None:
         self.instance = instance
@@ -154,6 +155,18 @@ class PlanningSearchEnvironment:
 
     def distance(self, text_a: str, text_b: str) -> float:
         return plan_distance(text_a.splitlines(), text_b.splitlines())
+
+    def outcome_text(self, individual: Individual) -> str:
+        """Goal reached / goal conditions unmet / first invalid action, as the checker feedback already says."""
+        evaluation = individual.evaluation
+        if not isinstance(evaluation, PlanEvaluation):
+            return "unusable answer"
+        if evaluation.goal_complete:
+            return "complete, the plan reaches the goal"
+        if evaluation.valid:
+            unmet = evaluation.goal_predicates_total - evaluation.goal_predicates_satisfied
+            return f"partial, {unmet} of {evaluation.goal_predicates_total} goal conditions unmet"
+        return f"invalid at action {evaluation.executable_prefix_length + 1} of {evaluation.plan_length}"
 
 
 def _actions(candidate: Any) -> tuple[Action, ...]:

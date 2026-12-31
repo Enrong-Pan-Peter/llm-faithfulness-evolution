@@ -78,6 +78,7 @@ class CodeRepairSearchEnvironment:
     method = METHOD_NAME
     buckets = tuple(OUTCOME_BUCKETS)
     operators = tuple(operator.value for operator in OPERATORS)
+    success_event = code_prompts.SUCCESS_EVENT
 
     def __init__(self, task: Task, *, timeout_s: float = DEFAULT_TIMEOUT_S, memory_mb: int | None = DEFAULT_MEMORY_MB) -> None:
         self.task = task
@@ -174,6 +175,20 @@ class CodeRepairSearchEnvironment:
 
     def distance(self, text_a: str, text_b: str) -> float:
         return program_distance(text_a, text_b)
+
+    def outcome_text(self, individual: Individual) -> str:
+        """Development-test result only (the operator already sees it); hidden tests never appear here."""
+        evaluation = individual.evaluation
+        if not isinstance(evaluation, CodeEvaluation):
+            return "unusable answer"
+        if evaluation.blocked or not evaluation.compile_ok:
+            return "invalid program"
+        if evaluation.dev_timed_out:
+            return f"timed out on the development tests, {evaluation.dev_total - evaluation.dev_passed} of {evaluation.dev_total} failing"
+        failing = evaluation.dev_total - evaluation.dev_passed
+        if failing == 0:
+            return f"all {evaluation.dev_total} development tests passing"
+        return f"{failing} of {evaluation.dev_total} development tests failing"
 
 
 def _strip_fences(program: str) -> str:
